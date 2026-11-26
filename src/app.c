@@ -60,7 +60,7 @@ void App_Init(void)
 
 void App_Process(void)
 {
-    /* --- Обробка компонентів --- */
+    /*Обробка компонентів */
     C_Button_Process(&btn_combat);
     C_Button_Process(&btn_flare);
     C_LDR_Process(&ldr);
@@ -71,7 +71,7 @@ void App_Process(void)
     та РЕЛЕ
     */
     
-    if (C_Button_GetEvent(&btn_flare) == BUTTON_EVENT_SHORT_PRESS)
+    if (C_Button_GetEvent(&btn_flare) == BUTTON_EVENT_LONG_PRESS)
     {
         C_Relay_StartSequence(&relay);
         app_state = STATE_NONE;
@@ -114,7 +114,7 @@ void App_Process(void)
         break;
     }
 
-    
+    /*Обробка 3 пункту */
     App_Yellow_Process();
 }
 

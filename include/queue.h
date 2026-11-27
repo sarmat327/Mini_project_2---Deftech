@@ -20,6 +20,9 @@ typedef enum
     EVT_THREAT_AIM_TMO,
     EVT_THREAT_ALARM_TMO,
 
+    EVT_ENC_UPDATE,    /* таймер 20 мс: час прочитати енкодер (внутрішня) */
+    EVT_ENC_DELTA,     /* РЕЗУЛЬТАТ: приріст, value = (int32_t) у відліках */
+
 } event_type_t;
 
 typedef enum  //Джерела подій
@@ -32,6 +35,7 @@ typedef enum  //Джерела подій
     SRC_BUTTON_FLARE,
     SRC_BUTTON_COMBAT,
     SRC_LDR,
+    SRC_ENCODER,
     SRC_COUNT
 } event_source_t;
 

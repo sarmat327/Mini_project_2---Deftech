@@ -4,6 +4,10 @@
 #include "drivers/d_timer.h"
 #include "drivers/d_gpio.h"
 #include "drivers/d_adc.h"
+#include "drivers/d_servo.h"
+#include "drivers/d_encoder.h"
+#include "components/c_encoder.h"
+#include "components/c_servo.h"
 #include "components/c_led.h"
 #include "components/c_button.h"
 #include "components/c_ldr.h"
@@ -30,6 +34,8 @@ static C_LED_t    green_led;
 static C_LED_t    yellow_led;
 static C_LDR_t    ldr;
 static C_Relay_t  relay;
+static C_Encoder_t encoder;
+static C_Servo_t   servo;
 
 /* ---------- СТАНИ ---------- */
 static App_State_t    app_state_combat = STATE_NONE;
@@ -117,6 +123,8 @@ void App_Init(void)
     TIM2_Init();
     D_GPIO_Init();
     D_ADC_Init();
+    D_Servo_Init();
+    D_Encoder_Init();
 
     /* Компоненти (CL). Другий параметр це id для подій (event.source). */
     C_LDR_Init(&ldr, SRC_LDR, LDR_ADC_CHANNEL);
@@ -124,6 +132,8 @@ void App_Init(void)
     C_LED_Init(&yellow_led, SRC_LED_YELLOW, YELLOW_LED_PORT, YELLOW_LED_PIN);
     C_Button_Init(&btn_flare,  SRC_BUTTON_FLARE,  BUTTON1_PORT, BUTTON1_PIN);
     C_Button_Init(&btn_combat, SRC_BUTTON_COMBAT, BUTTON2_PORT, BUTTON2_PIN);
+    C_Servo_Init(&servo);
+    C_Encoder_Init(&encoder, SRC_ENCODER);
 
     /* Реле вмикається високим рівнем (перевірено на залізі) */
     C_Relay_Init(&relay, SRC_RELAY, RELAY_PORT, RELAY_PIN, GPIO_PIN_SET);
@@ -142,6 +152,7 @@ void App_OnEvent(const event_t *e)
     C_Relay_OnEvent(&relay, e);
     C_LED_OnEvent(&green_led, e);
     C_LED_OnEvent(&yellow_led, e);
+    C_Encoder_OnEvent(&encoder, e);
 
     /* 2. Автомат загрози (LDR + таймери BL) */
     Threat_OnEvent(e);
@@ -159,6 +170,15 @@ void App_OnEvent(const event_t *e)
         {
             Threat_Begin();
         }
+    }
+    /* Гармата: енкодер крутить серво, поки ціль НЕ зафіксована */
+     if (e->type == EVT_ENC_DELTA && e->source == SRC_ENCODER)
+    {
+        if (app_state_combat == STATE_NONE)
+        {
+            C_Servo_Move(&servo, (int32_t)e->value);
+        }
+        /* TARGET_FIX / TARGET_DESTROY: регулювання заблоковане до пуску */
     }
 
     /* 4. Бойовий режим (кнопка PB13) */

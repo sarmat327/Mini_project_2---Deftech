@@ -40,6 +40,24 @@
 #define LED_BLINK_FOREVER       0xFF  //умовність 255 сприймати як режим нескінченного блимання а не кількості
 #define GREEN_BLINK_COUNT       3U      /* скільки разів блимає зелений після "пуску" */
 
+/* SERVO */
+#define SERVO_PORT             GPIOA
+#define SERVO_PIN              GPIO_PIN_1     /* TIM5_CH2 */
+#define SERVO_AF               GPIO_AF2_TIM5
+#define SERVO_MIN_US            500U
+#define SERVO_MAX_US            2400U
+#define SERVO_MAX_ANGLE         180U
+
+/* ENCODER */
+#define ENC_PORT               GPIOB
+#define ENC_A_PIN              GPIO_PIN_6     /* TIM4_CH1 */
+#define ENC_B_PIN              GPIO_PIN_7     /* TIM4_CH2 */
+#define ENC_AF                 GPIO_AF2_TIM4
+#define ENC_SAMPLE_PERIOD_MS    20U
+#define ENC_COUNTS_PER_DETENT   4
+#define ENC_DEG_PER_DETENT      5
+#define ENC_MAX_COUNTS          ((SERVO_MAX_ANGLE / ENC_DEG_PER_DETENT) * ENC_COUNTS_PER_DETENT)
+
 void Error_Handler(void);
 
 

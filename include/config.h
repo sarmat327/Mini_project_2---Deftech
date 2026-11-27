@@ -35,6 +35,11 @@
 #define BUTTON_DEBOUNCE_MS       50U
 #define BUTTON_LONG_PRESS_MS     2000U
 
+/*LED*/
+#define LED_BLINK_PERIOD_MS     250U
+#define LED_BLINK_FOREVER       0xFF  //умовність 255 сприймати як режим нескінченного блимання а не кількості
+#define GREEN_BLINK_COUNT       3U      /* скільки разів блимає зелений після "пуску" */
+
 void Error_Handler(void);
 
 

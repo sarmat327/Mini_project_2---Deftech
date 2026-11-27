@@ -16,6 +16,3 @@ void D_GPIO_Toggle(GPIO_TypeDef *port, uint16_t pin);
 
 // Зчитування стану входу
 GPIO_PinState D_GPIO_Read(GPIO_TypeDef *port, uint16_t pin);
-
-// Реєстрація обробника EXTI
-void D_GPIO_RegisterEXTICallback(D_GPIO_EXTI_Callback_t callback);

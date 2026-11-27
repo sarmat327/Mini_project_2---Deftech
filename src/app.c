@@ -10,204 +10,175 @@
 #include "components/c_relay.h"
 #include "config.h"
 
-#define GREEN_LED_BLINK_PERIOD_MS    300U
-#define YELLOW_LED_BLINK_PERIOD_MS   300U
-#define GREEN_LED_MAX_COUNT          3
-#define LDR_AIMING_TIME_MS           1000U
-#define LDR_ALARM_TIME_MS            2000U
+/* ---------- ПАРАМЕТРИ БІЗНЕС-ЛОГІКИ ---------- */
+#define LDR_AIMING_TIME_MS     1000U   /* засвітка >= цього: жовтий горить */
+#define LDR_ALARM_TIME_MS      2000U   /* засвітка >= цього: тривога, жовтий блимає */
 
+/* ---------- АВТОМАТ ЗАГРОЗИ (приватний тип BL) ---------- */
+typedef enum
+{
+    THREAT_NONE,        /* спокій */
+    THREAT_PENDING,     /* засвітка почалась, чекаємо 1000 мс; LED вимкнений */
+    THREAT_AIMED,       /* 1000 мс: LED горить постійно, чекаємо 2000 мс */
+    THREAT_ALARM        /* 2000 мс: LED блимає, вихід лише через пастки */
+} Threat_State_t;
 
-static C_Button_t btn_flare; // кнопка теплових пасток
-static C_Button_t btn_combat; // кнопка бойового режиму
-static C_LED_t green_led;
-static C_LED_t yellow_led;
-static C_LDR_t ldr;
-static uint32_t ldr_time_impact = 0;
-static bool ldr_lost = false;   // чи падав ldr нижче порогу під час BLINKING
+/* ---------- КОМПОНЕНТИ ---------- */
+static C_Button_t btn_flare;     /* кнопка пасток (PB12) */
+static C_Button_t btn_combat;    /* кнопка бойового режиму (PB13) */
+static C_LED_t    green_led;
+static C_LED_t    yellow_led;
+static C_LDR_t    ldr;
+static C_Relay_t  relay;
 
-static C_Relay_t relay;
+/* ---------- СТАНИ ---------- */
+static App_State_t    app_state_combat = STATE_NONE;
+static Threat_State_t threat_state     = THREAT_NONE;
 
-static App_State_t app_state_combat = STATE_NONE;
-static App_State_t app_state = STATE_NONE;
+/* Таймери відліку засвітки; -1 = не запущені */
+static D_Timer_Handle_t aim_timer   = -1;
+static D_Timer_Handle_t alarm_timer = -1;
 
-static uint32_t last_toggle;
+/* ====================================================================
+   ДОПОМІЖНІ ФУНКЦІЇ АВТОМАТА ЗАГРОЗИ
+   ==================================================================== */
 
-static uint32_t yellow_led_LTC = 0;
+static void Threat_StopTimers(void)
+{
+    D_Timer_Stop(aim_timer);    aim_timer   = -1;
+    D_Timer_Stop(alarm_timer);  alarm_timer = -1;
+}
 
+/* Початок засвітки: обидва відліки стартують від одного моменту,
+   тому 2000 мс рахується від початку засвітки. */
+static void Threat_Begin(void)
+{
+    threat_state = THREAT_PENDING;
+    aim_timer   = D_Timer_Start(EVT_THREAT_AIM_TMO,   SRC_APP, LDR_AIMING_TIME_MS, false);
+    alarm_timer = D_Timer_Start(EVT_THREAT_ALARM_TMO, SRC_APP, LDR_ALARM_TIME_MS,  false);
+}
 
-static uint32_t green_led_LTC = 0; // LTC - last time change
-static uint16_t green_led_counter = 0; // counter для blinking
+/* Повне скидання: таймери, блимання, LED, стан */
+static void Threat_Reset(void)
+{
+    Threat_StopTimers();
+    C_LED_StopBlink(&yellow_led);   /* зупиняє таймер блимання і гасить LED */
+    threat_state = THREAT_NONE;
+}
 
+static void Threat_OnEvent(const event_t *e)
+{
+    switch (e->type)
+    {
+    case EVT_LDR_HIGH:
+        if (threat_state == THREAT_NONE)
+        {
+            Threat_Begin();
+        }
+        break;
+
+    case EVT_LDR_LOW:
+        /* Засвітка зникла до тривоги: скасовуємо. В ALARM не реагуємо. */
+        if (threat_state == THREAT_PENDING || threat_state == THREAT_AIMED)
+        {
+            Threat_Reset();
+        }
+        break;
+
+    case EVT_THREAT_AIM_TMO:                    /* минуло 1000 мс */
+        aim_timer = -1;                         /* одноразовий, сам звільнився */
+        if (threat_state == THREAT_PENDING)
+        {
+            C_LED_On(&yellow_led);              /* "пробують націлитись" */
+            threat_state = THREAT_AIMED;
+        }
+        break;
+
+    case EVT_THREAT_ALARM_TMO:                  /* минуло 2000 мс */
+        alarm_timer = -1;
+        if (threat_state == THREAT_AIMED)
+        {
+            C_LED_StartBlink(&yellow_led, LED_BLINK_FOREVER);   /* тривога */
+            threat_state = THREAT_ALARM;
+        }
+        break;
+
+    default:
+        break;
+    }
+}
+
+/* ====================================================================
+   ІНІЦІАЛІЗАЦІЯ
+   ==================================================================== */
 void App_Init(void)
 {
+    /* Драйвери (DL). Таймер першим: від нього залежать тіки та події. */
     TIM2_Init();
     D_GPIO_Init();
     D_ADC_Init();
 
-    C_LDR_Init(&ldr, LDR_ADC_CHANNEL);
-    C_LED_Init(&green_led, GREEN_LED_PORT, GREEN_LED_PIN);
-    C_LED_Init(&yellow_led, YELLOW_LED_PORT, YELLOW_LED_PIN);
-    C_Button_Init(&btn_flare, BUTTON1_PORT, BUTTON1_PIN);
-    C_Button_Init(&btn_combat, BUTTON2_PORT, BUTTON2_PIN);
-    C_Relay_Init(&relay, RELAY_PORT, RELAY_PIN, RELAY_IDLE);
+    /* Компоненти (CL). Другий параметр це id для подій (event.source). */
+    C_LDR_Init(&ldr, SRC_LDR, LDR_ADC_CHANNEL);
+    C_LED_Init(&green_led,  SRC_LED_GREEN,  GREEN_LED_PORT,  GREEN_LED_PIN);
+    C_LED_Init(&yellow_led, SRC_LED_YELLOW, YELLOW_LED_PORT, YELLOW_LED_PIN);
+    C_Button_Init(&btn_flare,  SRC_BUTTON_FLARE,  BUTTON1_PORT, BUTTON1_PIN);
+    C_Button_Init(&btn_combat, SRC_BUTTON_COMBAT, BUTTON2_PORT, BUTTON2_PIN);
 
-    D_GPIO_RegisterEXTICallback(C_Button_EXTI_Handler);
-
-
-    last_toggle = D_Timer_GetTick();
-    
+    /* Реле вмикається високим рівнем (перевірено на залізі) */
+    C_Relay_Init(&relay, SRC_RELAY, RELAY_PORT, RELAY_PIN, GPIO_PIN_SET);
 }
 
-void App_Process(void)
+/* ====================================================================
+   ДИСПЕТЧЕР ПОДІЙ
+   Викликається з main для кожної події з черги.
+   ==================================================================== */
+void App_OnEvent(const event_t *e)
 {
-    /*Обробка компонентів */
-    C_Button_Process(&btn_combat);
-    C_Button_Process(&btn_flare);
-    C_LDR_Process(&ldr);
-    C_Relay_Process(&relay);
+    /* 1. Компоненти опрацьовують свої події (кожен сам відсіює чужі) */
+    C_Button_OnEvent(&btn_flare,  e);
+    C_Button_OnEvent(&btn_combat, e);
+    C_LDR_OnEvent(&ldr, e);
+    C_Relay_OnEvent(&relay, e);
+    C_LED_OnEvent(&green_led, e);
+    C_LED_OnEvent(&yellow_led, e);
 
-    /* 
-    ОБРОБКА 1 пункту через кнопку пасток btn_flare
-    та РЕЛЕ
-    */
-    
-    if (C_Button_GetEvent(&btn_flare) == BUTTON_EVENT_LONG_PRESS)
-    {
-        C_Relay_StartSequence(&relay);
-        app_state = STATE_NONE;
-    }
-   
+    /* 2. Автомат загрози (LDR + таймери BL) */
+    Threat_OnEvent(e);
 
-    /* 
-    ОБРОБКА 2 пункту через кнопку бойового режиму
-    та ЗЕЛЕНИЙ лед
-    // */
-    C_Button_Event_t btn_event = C_Button_GetEvent(&btn_combat);
-    if (btn_event == BUTTON_EVENT_LONG_PRESS &&
-        app_state_combat == STATE_NONE)
+    /* 3. Кнопка пасток: реле + скидання тривоги */
+    if (e->type == EVT_BTN_LONG && e->source == SRC_BUTTON_FLARE)
     {
-        app_state_combat = TARGET_FIX;
-    }
-    if (btn_event == BUTTON_EVENT_SHORT_PRESS && 
-        app_state_combat == TARGET_FIX)
-    {
-        app_state_combat = TARGET_DESTROY;
-        C_LED_Off(&green_led);
-        
+        C_Relay_StartSequence(&relay);          /* 3 імпульси */
+        Threat_Reset();
+
+        /* Якщо засвітка ще триває, нового EVT_LDR_HIGH не буде (рівень
+           не змінювався), тож перезапускаємо відлік вручну. Приберіть
+           цей if, якщо після пасток тривога має чекати нової засвітки. */
+        if (C_LDR_GetLevel(&ldr) == LDR_LEVEL_HIGH)
+        {
+            Threat_Begin();
+        }
     }
 
-    switch (app_state_combat)
+    /* 4. Бойовий режим (кнопка PB13) */
+    else if (e->type == EVT_BTN_LONG && e->source == SRC_BUTTON_COMBAT &&
+             app_state_combat == STATE_NONE)
     {
-    case STATE_NONE:
-        /* code */
-        break;
-    
-    case TARGET_FIX:
+        app_state_combat = TARGET_FIX;          /* ціль зафіксована */
         C_LED_On(&green_led);
-        break;
-    
-    case TARGET_DESTROY:
-        App_LED_StartSequence(&green_led);
-        break;
-    
-    default:
-        break;
     }
-
-    /*Обробка 3 пункту */
-    App_Yellow_Process();
-}
-
-void App_Yellow_Process(void)
-{
-    float ldr_current = C_LDR_GetFiltered(&ldr);
-    uint32_t now = D_Timer_GetTick();
-
-    switch (app_state)
+    else if (e->type == EVT_BTN_SHORT && e->source == SRC_BUTTON_COMBAT &&
+             app_state_combat == TARGET_FIX)
     {
-    case STATE_NONE:
-        C_LED_Off(&yellow_led);
-        if (ldr_current >= LDR_THRESHOLD_MAX)
-        {
-            ldr_time_impact = now;      // початок засвічення
-            app_state = AIMED;
-        }
-        break;
-
-    case AIMED:
-        if (ldr_current <= LDR_THRESHOLD_MIN)
-        {
-            app_state = STATE_NONE;     // засвічення було коротшим за 1000 мс
-        }
-        else if (now - ldr_time_impact >= LDR_AIMING_TIME_MS)
-        {
-            ldr_lost = false;
-            yellow_led_LTC = now;
-            app_state = BLINKING;
-        }
-        break;
-
-    case BLINKING:
-    App_LED_Blinking(&yellow_led);
-
-    if (now - ldr_time_impact >= LDR_ALARM_TIME_MS &&
-        ldr_current >= LDR_THRESHOLD_MAX)
-    {
-        app_state = ALARM;
-    }
-    break;
-
-    case ALARM:
-        C_LED_On(&yellow_led);          // горить постійно, поки кнопка не скине стан
-        break;
-
-    default:
-        break;
-    }
-}
-
-void App_LED_Blinking(C_LED_t *led)
-{
-    if (led == NULL)
-    {
-        return;
-    }
-    uint32_t now = D_Timer_GetTick();
-    if (now - yellow_led_LTC >= YELLOW_LED_BLINK_PERIOD_MS)
-    {
-        C_LED_Toggle(led);
-        yellow_led_LTC = now;           
-    }
-}
-
-/* ФУНКЦІЯ ПРАЦЮЄ З GREEN LED*/
-void App_LED_StartSequence(C_LED_t *led) 
-{
-    if (led == NULL)
-    {
-        return;
-    }
-    uint32_t now = D_Timer_GetTick();
-    if(now - green_led_LTC >= GREEN_LED_BLINK_PERIOD_MS &&
-        C_LED_GetState(led) == LED_OFF)
-    {
-        C_LED_On(led);
-        green_led_LTC = now;
-    }
-    if( now - green_led_LTC>= GREEN_LED_BLINK_PERIOD_MS &&
-        C_LED_GetState(led) == LED_ON)
-    {
-        C_LED_Off(led);
-        green_led_LTC = now;
-        green_led_counter++;
+        app_state_combat = TARGET_DESTROY;      /* "пуск": 3 спалахи */
+        C_LED_Off(&green_led);
+        C_LED_StartBlink(&green_led, GREEN_BLINK_COUNT);
     }
 
-    if(green_led_counter >= GREEN_LED_MAX_COUNT + 1)
+    /* Кінець блимання зеленого. ТИМЧАСОВО: правильніше EVT_LED_DONE. */
+    if (app_state_combat == TARGET_DESTROY && !C_LED_IsBlinking(&green_led))
     {
         app_state_combat = STATE_NONE;
-        green_led_counter = 0;
     }
-
-
-
 }

@@ -2,16 +2,19 @@
 #include "components/c_led.h"
 #include "drivers/d_gpio.h"
 
-void C_LED_Init(C_LED_t *led, GPIO_TypeDef *port, uint16_t pin)
+void C_LED_Init(C_LED_t *led, event_source_t id, GPIO_TypeDef *port, uint16_t pin)
 {
     if (led == NULL)
     {
         return;
     }
 
-    led->pin = pin;
-    led->port = port;
-    led->state = LED_OFF;
+    led->id          = id;
+    led->port        = port;
+    led->pin         = pin;
+    led->state       = LED_OFF;
+    led->timer       = -1;          /* таймера немає */
+    led->blinks_count = 0;
 }
 
 void C_LED_On(C_LED_t *led)
@@ -83,4 +86,75 @@ C_LED_State_t C_LED_GetState(const C_LED_t *led) // const - захист від 
         return LED_OFF;
     }
     return led->state;
+}
+
+void C_LED_StartBlink(C_LED_t *led, uint8_t count)
+{
+     if (led == NULL || led->timer >= 0 || count == 0)
+        return;
+
+    led->blinks_count = count;
+
+    led->timer = D_Timer_Start(
+        EVT_LED_BLINK,
+        led->id,
+        LED_BLINK_PERIOD_MS,
+        true
+    );
+
+    if (led->timer < 0)
+    {
+        led->blinks_count = 0;
+        return;
+    }
+
+    C_LED_On(led);
+}
+
+void C_LED_StopBlink(C_LED_t *led)
+{
+    if (led == NULL)
+    {
+        return;
+    }
+
+    D_Timer_Stop(led->timer);       /* безпечно і для -1 */
+    led->timer       = -1;
+    led->blinks_count = 0;
+    C_LED_Off(led);
+}
+
+bool C_LED_IsBlinking(const C_LED_t *led)
+{
+    return (led != NULL) && (led->timer >= 0);
+}
+
+void C_LED_OnEvent(C_LED_t *led, const event_t *e)
+{
+    /* Фільтр: лише своя подія блимання */
+    if (led == NULL || e == NULL ||
+        e->type != EVT_LED_BLINK || e->source != led->id)
+    {
+        return;
+    }
+
+    if (led->state == LED_ON)
+    {
+        C_LED_Off(led);             /* кінець спалаху */
+
+        if (led->blinks_count != LED_BLINK_FOREVER)
+        {
+            
+            if (led->blinks_count == 0)
+            {
+                D_Timer_Stop(led->timer);   /* серію завершено */
+                led->timer = -1;
+            }
+            led->blinks_count--;
+        }
+    }
+    else
+    {
+        C_LED_On(led);              /* початок наступного спалаху */
+    }
 }

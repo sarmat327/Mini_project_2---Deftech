@@ -1,182 +1,122 @@
 #include "components/c_button.h"
 #include "drivers/d_gpio.h"
-#include "drivers/d_timer.h"
+#include "config.h"
 
-static C_Button_t *button1_ptr = NULL;
-static C_Button_t *button2_ptr = NULL;
+#define BTN_ACTIVE_LEVEL   GPIO_PIN_SET     /* кнопка на 3.3 В, PULLDOWN */
 
-
-void C_Button_Init(C_Button_t *button, GPIO_TypeDef *port, uint16_t pin)
+static void stop_timer(C_Button_t *b)
 {
-    if (button == NULL)
-    {
-        return;
-    }
-        button->port = port;
-        button->pin = pin;
-        button->state = BUTTON_IDLE;
-        button->event = BUTTON_EVENT_NONE;
-        button->timestamp = D_Timer_GetTick();
-        button->press_timestamp = 0;
-        button->pin_state = D_GPIO_Read(port, pin);
-        button->long_press_reported = false;
-        
-    if (pin == BUTTON1_PIN)
-    {
-        button1_ptr = button;
-    }
-    else if (pin == BUTTON2_PIN)
-    {
-    button2_ptr = button;
-    }
+    D_Timer_Stop(b->timer);
+    b->timer = -1;
 }
 
-void C_Button_EXTI_Handler(uint16_t pin, GPIO_PinState state)
+static void start_debounce(C_Button_t *b)
 {
-    if (button1_ptr != NULL && button1_ptr->pin == pin)
-    {
-        button1_ptr->pin_state = state;
-        button1_ptr->timestamp = D_Timer_GetTick();
-    }
-    else if (button2_ptr != NULL && button2_ptr->pin == pin)
-    {
-        button2_ptr->pin_state = state;
-        button2_ptr->timestamp = D_Timer_GetTick();
-    }
+    b->timer = D_Timer_Start(EVT_BTN_DEBOUNCE, b->id, BUTTON_DEBOUNCE_MS, false);
 }
 
-void C_Button_Process(C_Button_t *button)
+void C_Button_Init(C_Button_t *button, event_source_t id,
+                   GPIO_TypeDef *port, uint16_t pin)
 {
-    if (button == NULL)
-    {
-        return;
-    }
+    if (button == NULL) return;
 
-    uint32_t now = D_Timer_GetTick();
-
-    switch (button->state)
-    {
-        /* BUTTON IS IDLE */
-        case BUTTON_IDLE:
-
-            if (button->pin_state == GPIO_PIN_SET)
-            {
-                button->state = BUTTON_DEBOUNCE_PRESS;
-                button->timestamp = now;
-            }
-
-            break;
-
-
-        /* DEBOUNCE BUTTON PRESS */
-        case BUTTON_DEBOUNCE_PRESS:
-
-            if ((uint32_t)(now - button->timestamp) >= BUTTON_DEBOUNCE_MS)
-            {
-                button->pin_state = D_GPIO_Read(button->port, button->pin);
-
-                if (button->pin_state == GPIO_PIN_SET)
-                {
-                    button->state = BUTTON_PRESSED;
-                    button->press_timestamp = now;
-                    button->long_press_reported = false;
-                }
-                else
-                {
-                    button->state = BUTTON_IDLE;
-                }
-            }
-
-            break;
-
-
-        /* BUTTON IS PRESSED */
-        case BUTTON_PRESSED:
-
-            if (button->pin_state == GPIO_PIN_RESET)
-            {
-                if ((uint32_t)(now - button->press_timestamp) >= BUTTON_LONG_PRESS_MS)
-                {
-                    button->event = BUTTON_EVENT_LONG_PRESS;
-                    button->long_press_reported = true;
-                }
-
-                button->state = BUTTON_DEBOUNCE_RELEASE;
-                button->timestamp = now;
-            }
-            else if ((uint32_t)(now - button->press_timestamp) >= BUTTON_LONG_PRESS_MS)
-            {
-                button->state = BUTTON_LONG_PRESSED;
-                button->event = BUTTON_EVENT_LONG_PRESS;
-                button->long_press_reported = true;
-            }
-
-            break;
-
-
-        /* BUTTON LONG PRESSED */
-        case BUTTON_LONG_PRESSED:
-
-            if (button->pin_state == GPIO_PIN_RESET)
-            {
-                button->state = BUTTON_DEBOUNCE_RELEASE;
-                button->timestamp = now;
-            }
-
-            break;
-
-
-        /* DEBOUNCE BUTTON RELEASE */
-        case BUTTON_DEBOUNCE_RELEASE:
-
-            if ((uint32_t)(now - button->timestamp) >= BUTTON_DEBOUNCE_MS)
-            {
-                button->pin_state = D_GPIO_Read(button->port, button->pin);
-
-                if (button->pin_state == GPIO_PIN_RESET)
-                {
-                    if (!button->long_press_reported)
-                    {
-                        button->event = BUTTON_EVENT_SHORT_PRESS;
-                    }
-
-                    button->long_press_reported = false;
-                    button->state = BUTTON_IDLE;
-                    button->press_timestamp = 0;
-                }
-                else
-                {
-                    button->state = button->long_press_reported
-                                    ? BUTTON_LONG_PRESSED
-                                    : BUTTON_PRESSED;
-                }
-            }
-
-            break;
-
-
-        /* UNEXPECTED STATE */
-        default:
-
-            button->state = BUTTON_IDLE;
-            button->event = BUTTON_EVENT_NONE;
-            button->long_press_reported = false;
-            button->press_timestamp = 0;
-
-            break;
-    }
+    button->id            = id;
+    button->port          = port;
+    button->pin           = pin;
+    button->state         = BUTTON_IDLE;
+    button->timer         = -1;
+    button->long_reported = false;
 }
 
-C_Button_Event_t C_Button_GetEvent(C_Button_t *button)
+void C_Button_OnEvent(C_Button_t *b, const event_t *e)
 {
-    if (button == NULL)
+    if (b == NULL || e == NULL || e->source != b->id) return;
+
+    switch (b->state)
     {
-        return BUTTON_EVENT_NONE;
+    case BUTTON_IDLE:
+        /* перший фронт вгору: починаємо дебаунс */
+        if (e->type == EVT_BTN_EDGE && e->value == BTN_ACTIVE_LEVEL)
+        {
+            b->state = BUTTON_DEBOUNCE_PRESS;
+            start_debounce(b);
+        }
+        break;
+
+    case BUTTON_DEBOUNCE_PRESS:
+        if (e->type == EVT_BTN_DEBOUNCE)
+        {
+            b->timer = -1;      /* таймер спрацював і сам звільнився */
+            if (D_GPIO_Read(b->port, b->pin) == BTN_ACTIVE_LEVEL)
+            {
+                b->state = BUTTON_PRESSED;
+                b->long_reported = false;
+                b->timer = D_Timer_Start(EVT_BTN_LONG_TMO, b->id,
+                                         BUTTON_LONG_PRESS_MS, false);
+            }
+            else
+            {
+                b->state = BUTTON_IDLE;     /* це було дрібне
+                                               дрижання */
+            }
+        }
+        /* EDGE під час дебаунсу ігноруємо: це і є дрижання */
+        break;
+
+    case BUTTON_PRESSED:
+        if (e->type == EVT_BTN_LONG_TMO)
+        {
+            b->timer = -1;
+            b->long_reported = true;
+            b->state = BUTTON_LONG_PRESSED;
+            event_post(EVT_BTN_LONG, b->id, 0);          /* РЕЗУЛЬТАТ для BL */
+        }
+        else if (e->type == EVT_BTN_EDGE && e->value != BTN_ACTIVE_LEVEL)
+        {
+            stop_timer(b);                                /* скасувати довгий */
+            b->state = BUTTON_DEBOUNCE_RELEASE;
+            start_debounce(b);
+        }
+        break;
+
+    case BUTTON_LONG_PRESSED:
+        if (e->type == EVT_BTN_EDGE && e->value != BTN_ACTIVE_LEVEL)
+        {
+            b->state = BUTTON_DEBOUNCE_RELEASE;
+            start_debounce(b);
+        }
+        break;
+
+    case BUTTON_DEBOUNCE_RELEASE:
+        if (e->type == EVT_BTN_DEBOUNCE)
+        {
+            b->timer = -1;
+            if (D_GPIO_Read(b->port, b->pin) != BTN_ACTIVE_LEVEL)
+            {
+                if (!b->long_reported)
+                {
+                    event_post(EVT_BTN_SHORT, b->id, 0);  /* РЕЗУЛЬТАТ для BL */
+                }
+                b->long_reported = false;
+                b->state = BUTTON_IDLE;
+            }
+            else
+            {
+                /* відпускання виявилось дрижанням: кнопка досі натиснута */
+                b->state = b->long_reported ? BUTTON_LONG_PRESSED
+                                            : BUTTON_PRESSED;
+                if (!b->long_reported)
+                {
+                    /* довгий таймер було скасовано, запускаємо знову */
+                    b->timer = D_Timer_Start(EVT_BTN_LONG_TMO, b->id,
+                                             BUTTON_LONG_PRESS_MS, false);
+                }
+            }
+        }
+        break;
+
+    default:
+        b->state = BUTTON_IDLE;
+        break;
     }
-
-    C_Button_Event_t event = button->event;
-
-    button->event = BUTTON_EVENT_NONE;
-
-    return event;
 }

@@ -1,29 +1,13 @@
 #pragma once
 #include "components/c_led.h"
+#include "queue.h"
 
 typedef enum
 {
-    /*бойовий режим*/
-    STATE_NONE = 0, 
+    STATE_NONE = 0,
     TARGET_FIX,
-    TARGET_DESTROY,
-
-    /* наведення та режим тривоги */
-
-    AIMED,
-    ALARM,
-    BLINKING
-
+    TARGET_DESTROY
 } App_State_t;
 
-/** Ініціалізація драйверів, компонентів та callback'ів */
 void App_Init(void);
-
-/** Один прохід головного циклу застосунку (викликати в while(1)) */
-void App_Process(void);
-
-void App_Yellow_Process(void);
-
-void App_LED_Blinking(C_LED_t *led);
-
-void App_LED_StartSequence(C_LED_t *led);
+void App_OnEvent(const event_t *e);

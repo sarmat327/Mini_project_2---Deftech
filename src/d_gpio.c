@@ -1,5 +1,6 @@
 #include "drivers/d_gpio.h"
 #include "config.h"
+#include "queue.h"
 
 static D_GPIO_EXTI_Callback_t exti_callback = NULL;
 
@@ -57,12 +58,6 @@ GPIO_PinState D_GPIO_Read(GPIO_TypeDef *port, uint16_t pin)
     return HAL_GPIO_ReadPin(port, pin);
 }
 
-// Реєстрація callback
-void D_GPIO_RegisterEXTICallback(D_GPIO_EXTI_Callback_t callback)
-{
-    exti_callback = callback;
-}
-
 // Обробник спільного переривання EXTI10–15
 void EXTI15_10_IRQHandler(void)
 {
@@ -70,12 +65,22 @@ void EXTI15_10_IRQHandler(void)
     HAL_GPIO_EXTI_IRQHandler(BUTTON2_PIN);
 }
 
+
+static event_source_t pin_to_source(uint16_t pin)
+{
+    if (pin == BUTTON1_PIN) return SRC_BUTTON_FLARE;
+    if (pin == BUTTON2_PIN) return SRC_BUTTON_COMBAT;
+    return SRC_NONE;
+}
+
 // Callback HAL після обробки EXTI
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 {
-    if (exti_callback != NULL)
+    event_source_t src = pin_to_source(GPIO_Pin);
+    if (src != SRC_NONE)
     {
-        GPIO_PinState state = HAL_GPIO_ReadPin(BUTTON1_PORT, GPIO_Pin);
-        exti_callback(GPIO_Pin, state);
+        /* Читаємо реальний рівень САМОГО піна (у старому коді завжди
+           читався BUTTON1_PORT */
+        event_post(EVT_BTN_EDGE, src, HAL_GPIO_ReadPin(BUTTON1_PORT, GPIO_Pin));
     }
 }

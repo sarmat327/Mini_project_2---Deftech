@@ -16,10 +16,13 @@ void C_POT_Init(C_POT_t *pot, event_source_t id, uint32_t channel)
     pot->raw_value      = D_ADC_Read(channel);
     pot->filtered_value = (float)pot->raw_value;
     pot->initialized    = true;
+    pot->percent        = 0;
+    pot->last_sent_pct  = 0xFF; //недосяжне значення для діапазону 0-100% - ПЕРЕВІРИТИ чи можна лишити 0
+    pot->first_update   = true;
 
-    /* Періодичний таймер: кожні 100 мс подія EVT_LDR_UPDATE.
-       Використовуємо ldr->id, а не жорстке SRC_LDR. */
-    pot->timer = D_Timer_Start(EVT_LDR_UPDATE, pot->id,
+    /* Періодичний таймер: кожні POT_SAMPLE_PERIOD_MS  мс подія EVT_POT_UPDATE.
+       Використовуємо pot->id, а не жорстке SRC_POT. */
+    pot->timer = D_Timer_Start(EVT_POT_UPDATE, pot->id,
                                POT_SAMPLE_PERIOD_MS, true);
 }
 
@@ -36,41 +39,31 @@ void C_POT_OnEvent(C_POT_t *pot, const event_t *e)
         return;
     }
 
-    /* 1. Вимірювання і EMA-фільтр: рівно раз на 100 мс */
+    /* 1. Вимірювання і EMA-фільтр: рівно раз на  POT_SAMPLE_PERIOD_MS мс */
     pot->raw_value = D_ADC_Read(pot->channel);
     pot->filtered_value += POT_FILTER_ALPHA *
                            ((float)pot->raw_value - pot->filtered_value);
 
+    
+    
+   
+    if (pot->filtered_value <= POT_DEADZONE_RAW) {
+        pot->percent = 0;
 
-                           
+    } else if (pot->filtered_value >= (POT_ADC_MAX - POT_DEADZONE_RAW)){
+        pot->percent = 100;
 
-
-    /* 2. Гістерезис: подія лише при ПЕРЕТИНІ порога */
-    if (ldr->level == LDR_LEVEL_LOW &&
-        ldr->filtered_value >= LDR_THRESHOLD_MAX)
+    } else 
     {
-        ldr->level = LDR_LEVEL_HIGH;
-        event_post(EVT_LDR_HIGH, ldr->id, (uint32_t)ldr->filtered_value);
+        pot->percent = (pot->filtered_value - POT_DEADZONE_RAW) * 100 / POT_SPAN;
     }
-    else if (ldr->level == LDR_LEVEL_HIGH &&
-             ldr->filtered_value <= LDR_THRESHOLD_MIN)
+
+    if(pot->first_update ||
+        ((pot->percent - pot->last_sent_pct) >= POT_CHANGE_MIN_PCT))
     {
-        ldr->level = LDR_LEVEL_LOW;
-        event_post(EVT_LDR_LOW, ldr->id, (uint32_t)ldr->filtered_value);
+        event_post(EVT_POT_CHANGED, pot->id, (uint8_t)pot->percent);
+        pot->last_sent_pct = pot->percent;
+        pot->first_update = false;
     }
 }
 
-uint16_t C_LDR_GetRaw(const C_LDR_t *ldr)
-{
-    return (ldr != NULL && ldr->initialized) ? ldr->raw_value : 0;
-}
-
-float C_LDR_GetFiltered(const C_LDR_t *ldr)
-{
-    return (ldr != NULL && ldr->initialized) ? ldr->filtered_value : 0.0f;
-}
-
-C_LDR_Level_t C_LDR_GetLevel(const C_LDR_t *ldr)
-{
-    return (ldr != NULL) ? ldr->level : LDR_LEVEL_LOW;
-}

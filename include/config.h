@@ -37,6 +37,12 @@
 #define POT_PORT               GPIOA
 #define POT_PIN                GPIO_PIN_3
 #define POT_ADC_CHANNEL        ADC_CHANNEL_3 
+#define POT_ADC_MAX             4095U
+#define POT_SAMPLE_PERIOD_MS    50U    /* як часто міряємо */
+#define POT_FILTER_ALPHA        0.4f    /* коефіцієнт EMA-фільтра */
+#define POT_DEADZONE_RAW        40U    /* краї шкали АЦП (0..4095), де значення вважаємо 0 % або 100 % */
+#define POT_CHANGE_MIN_PCT      1U     /* мінімальна зміна у %, при якій постимо EVT_POT_CHANGED */
+#define POT_SPAN                (POT_ADC_MAX - 2 * POT_DEADZONE_RAW)
 
 /* BUTTON */
 #define BUTTON_DEBOUNCE_MS       50U

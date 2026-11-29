@@ -17,6 +17,10 @@ typedef enum
     EVT_LDR_UPDATE,  /*LDR присилає фільтровані дані*/
     EVT_LDR_HIGH,
     EVT_LDR_LOW,
+
+    EVT_POT_UPDATE,  /*POT (Потенціометр) присилає фільтровані дані*/
+    EVT_POT_CHANGED,
+
     EVT_THREAT_AIM_TMO,
     EVT_THREAT_ALARM_TMO,
 
@@ -35,6 +39,7 @@ typedef enum  //Джерела подій
     SRC_BUTTON_FLARE,
     SRC_BUTTON_COMBAT,
     SRC_LDR,
+    SRC_POT,
     SRC_ENCODER,
     SRC_COUNT
 } event_source_t;

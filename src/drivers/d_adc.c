@@ -7,7 +7,7 @@ void D_ADC_Init(void)
 {
     GPIO_InitTypeDef gpio = {0};
 
-    /* GPIO CLOCK */
+    /* GPIO PORT CLOCK */
     __HAL_RCC_GPIOA_CLK_ENABLE();
 
     /* ADC1 CLOCK */
@@ -19,6 +19,14 @@ void D_ADC_Init(void)
     gpio.Pull = GPIO_NOPULL;
 
     HAL_GPIO_Init(LDR_PORT, &gpio);
+
+    /*Інітимо ПЕТННЦІОМЕТР*/
+    gpio.Pin = POT_PIN;
+    gpio.Mode = GPIO_MODE_ANALOG;
+    gpio.Pull = GPIO_NOPULL;
+
+    HAL_GPIO_Init(POT_PORT, &gpio);
+
 
     /* ADC CONFIGURATION */
     hadc1.Instance = ADC1;
@@ -38,6 +46,8 @@ void D_ADC_Init(void)
     {
         Error_Handler();
     }
+
+    
 }
 
 uint16_t D_ADC_Read(uint32_t channel)

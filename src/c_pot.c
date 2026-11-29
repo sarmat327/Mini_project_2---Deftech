@@ -45,7 +45,6 @@ void C_POT_OnEvent(C_POT_t *pot, const event_t *e)
                            ((float)pot->raw_value - pot->filtered_value);
 
     
-    
    
     if (pot->filtered_value <= POT_DEADZONE_RAW) {
         pot->percent = 0;
@@ -58,10 +57,14 @@ void C_POT_OnEvent(C_POT_t *pot, const event_t *e)
         pot->percent = (pot->filtered_value - POT_DEADZONE_RAW) * 100 / POT_SPAN;
     }
 
+    uint8_t delta = (pot->percent >= pot->last_sent_pct)  /*Тут ми вирішили проблему від'ємних значень*/
+              ? (pot->percent - pot->last_sent_pct)
+              : (pot->last_sent_pct - pot->percent);
+
     if(pot->first_update ||
-        ((pot->percent - pot->last_sent_pct) >= POT_CHANGE_MIN_PCT))
+        ((delta) >= POT_CHANGE_MIN_PCT))
     {
-        event_post(EVT_POT_CHANGED, pot->id, (uint8_t)pot->percent);
+        event_post(EVT_POT_CHANGED, pot->id, pot->percent);
         pot->last_sent_pct = pot->percent;
         pot->first_update = false;
     }

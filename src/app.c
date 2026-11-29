@@ -6,6 +6,9 @@
 #include "drivers/d_adc.h"
 #include "drivers/d_servo.h"
 #include "drivers/d_encoder.h"
+#include "drivers/d_motor.h"
+#include "components/c_pot.h"
+#include "components/c_motor.h"
 #include "components/c_encoder.h"
 #include "components/c_servo.h"
 #include "components/c_led.h"
@@ -36,6 +39,7 @@ static C_LDR_t    ldr;
 static C_Relay_t  relay;
 static C_Encoder_t encoder;
 static C_Servo_t   servo;
+static C_POT_t pot;
 
 /* ---------- СТАНИ ---------- */
 static App_State_t    app_state_combat = STATE_NONE;
@@ -137,6 +141,9 @@ void App_Init(void)
 
     /* Реле вмикається високим рівнем (перевірено на залізі) */
     C_Relay_Init(&relay, SRC_RELAY, RELAY_PORT, RELAY_PIN, GPIO_PIN_SET);
+    D_Motor_Init();
+    C_Motor_Init();
+    C_POT_Init(&pot, SRC_POT, POT_ADC_CHANNEL);
 }
 
 /* ====================================================================
@@ -153,9 +160,15 @@ void App_OnEvent(const event_t *e)
     C_LED_OnEvent(&green_led, e);
     C_LED_OnEvent(&yellow_led, e);
     C_Encoder_OnEvent(&encoder, e);
-
     /* 2. Автомат загрози (LDR + таймери BL) */
     Threat_OnEvent(e);
+
+    C_POT_OnEvent(&pot, e);
+
+    if (e->type == EVT_POT_CHANGED && e->source == SRC_POT)
+    {
+        C_Motor_SetSpeed((uint8_t)e->value);
+    }
 
     /* 3. Кнопка пасток: реле + скидання тривоги */
     if (e->type == EVT_BTN_LONG && e->source == SRC_BUTTON_FLARE)

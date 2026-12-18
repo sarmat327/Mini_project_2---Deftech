@@ -2,6 +2,15 @@
 #include "drivers/d_adc.h"
 #include "config.h"             /* LDR_THRESHOLD_MAX / MIN */
 
+/* Читає канал і приводить до шкали 3.3 В: raw * VDDA / 3300.
+   Тоді пороги в config.h лишаються в тих самих одиницях,
+   а просідання живлення не зсуває рівень. */
+static uint16_t read_compensated(uint32_t channel)
+{
+    uint32_t v = (uint32_t)D_ADC_Read(channel) * D_ADC_GetVddaMv() / ADC_VREF_NOMINAL_MV;
+    return (v > 4095U) ? 4095U : (uint16_t)v;
+}
+
 void C_LDR_Init(C_LDR_t *ldr, event_source_t id, uint32_t channel)
 {
     if (ldr == NULL)
@@ -13,7 +22,7 @@ void C_LDR_Init(C_LDR_t *ldr, event_source_t id, uint32_t channel)
     ldr->channel        = channel;
 
     /* Стартове значення фільтра, щоб він не розгонявся з нуля */
-    ldr->raw_value      = D_ADC_Read(channel);
+    ldr->raw_value      = read_compensated(channel);
     ldr->filtered_value = (float)ldr->raw_value;
 
     /* Завжди стартуємо з LOW: якщо вже яскраво, перше ж вимірювання
@@ -41,7 +50,7 @@ void C_LDR_OnEvent(C_LDR_t *ldr, const event_t *e)
     }
 
     /* 1. Вимірювання і EMA-фільтр: рівно раз на 100 мс */
-    ldr->raw_value = D_ADC_Read(ldr->channel);
+    ldr->raw_value = read_compensated(ldr->channel);
     ldr->filtered_value += LDR_FILTER_ALPHA *
                            ((float)ldr->raw_value - ldr->filtered_value);
 

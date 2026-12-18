@@ -30,7 +30,10 @@
 #define LDR_PIN                GPIO_PIN_0
 #define LDR_ADC_CHANNEL        ADC_CHANNEL_0
 #define LDR_THRESHOLD_MAX      3800
-#define LDR_THRESHOLD_MIN      3600      
+#define LDR_THRESHOLD_MIN      3600
+
+/*Напруга VREFINT*/
+#define ADC_VREF_NOMINAL_MV   3300U
 
 /* ADC POTENTIOMETER */
 

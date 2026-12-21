@@ -152,6 +152,8 @@ void App_Init(void)
    ==================================================================== */
 void App_OnEvent(const event_t *e)
 {
+    
+
     /* 1. Компоненти опрацьовують свої події (кожен сам відсіює чужі) */
     C_Button_OnEvent(&btn_flare,  e);
     C_Button_OnEvent(&btn_combat, e);

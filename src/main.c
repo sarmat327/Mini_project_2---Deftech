@@ -3,11 +3,15 @@
 #include "config.h"
 #include "drivers/d_gpio.h"
 #include "queue.h"
+#include "drivers/d_uart.h"
 
 int main(void)
 {
     HAL_Init();
     App_Init();
+
+    D_UART_Init();
+    D_UART_Send("hello\r\n", 7);
         
     while (1)
     {

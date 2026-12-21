@@ -24,13 +24,21 @@
 #define YELLOW_LED_PORT        GPIOB            // ІНДИКАТОР ОПРОМІНЕННЯ
 #define YELLOW_LED_PIN         GPIO_PIN_1
 
+/* НАЛАШТУВАННЯ UART LOGGER*/
+
+#define LOG_UART_BAUD         115200U
+#define LOG_UART_PORT         GPIOA
+#define LOG_UART_TX_PIN       GPIO_PIN_9
+#define LOG_UART_IRQ_PRIORITY 3U
+#define LOG_BUF_SIZE          256U
+
 /* ADC LDR */
 
 #define LDR_PORT               GPIOA
 #define LDR_PIN                GPIO_PIN_0
 #define LDR_ADC_CHANNEL        ADC_CHANNEL_0
-#define LDR_THRESHOLD_MAX      3800
-#define LDR_THRESHOLD_MIN      3600
+#define LDR_THRESHOLD_MAX      3800U
+#define LDR_THRESHOLD_MIN      3600U
 
 /*Напруга VREFINT*/
 #define ADC_VREF_NOMINAL_MV   3300U

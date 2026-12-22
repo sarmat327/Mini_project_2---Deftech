@@ -8,6 +8,20 @@
 
 static char log_buf[LOGGER_BUFFER_SIZE];
 
+typedef struct
+{
+    char buf[LOGGER_BUFFER_SIZE];
+    uint16_t buf_len;
+    
+} logger_event_t;
+
+#define LOGGER_EVENT_BUF_SIZE 32U
+
+static logger_event_t event_log_buf[LOGGER_EVENT_BUF_SIZE];
+static  uint32_t head = 0;
+static  uint32_t tail = 0;
+static  uint32_t dropped = 0;
+
 
 /* Перетворення джерела події у текст */
 static const char* Logger_GetSourceName(event_source_t source)
@@ -27,7 +41,6 @@ static const char* Logger_GetSourceName(event_source_t source)
         default:                return "UNKNOWN";
     }
 }
-
 
 /* Перетворення типу події у текст */
 static const char* Logger_GetEventName(event_type_t type)
@@ -91,11 +104,11 @@ void C_Logger_OnEvent(const event_t *e)
         snprintf(when, sizeof(when), "--:--:---- --:--:--");
     }
 
-    int len;
+    
 
     if (e->type == EVT_ENC_DELTA)
     {
-        len = snprintf(log_buf, sizeof(log_buf),
+        event_log_buf[head].buf_len = snprintf(event_log_buf[head].buf, sizeof(event_log_buf[head].buf),
                        "[%s] %s => %s | value=%ld\r\n",
                        when,
                        source,
@@ -104,7 +117,7 @@ void C_Logger_OnEvent(const event_t *e)
     }
     else
     {
-        len = snprintf(log_buf, sizeof(log_buf),
+        event_log_buf[head].buf_len = snprintf(event_log_buf[head].buf, sizeof(event_log_buf[head].buf),
                        "[%s] %s => %s | value=%lu\r\n",
                        when,
                        source,
@@ -112,8 +125,18 @@ void C_Logger_OnEvent(const event_t *e)
                        (unsigned long)e->value);
     }
 
-    if (len <= 0 || (size_t)len >= sizeof(log_buf))
+    if (event_log_buf[head].buf_len <= 0 || 
+        (size_t)event_log_buf[head].buf_len >= sizeof(event_log_buf[head].buf))
         return;
+     
 
-    D_UART_Send(log_buf, (uint16_t)len);
+    Logger_Send();
+    
+}
+
+void Logger_Send()
+{
+
+    D_UART_Send(event_log_buf[tail].buf, (uint16_t)event_log_buf[tail].buf_len);
+    tail++;
 }

@@ -33,6 +33,15 @@
 #define LOG_BUF_SIZE          256U
 #define LOG_SHOW_PERIODIC   0   /* 1 = показувати (для дебагу) */
 
+/* I2C1 (RTC DS1307): PB8 = SCL, PB9 = SDA */
+#define I2C_PORT        GPIOB
+#define I2C_SCL_PIN     GPIO_PIN_8
+#define I2C_SDA_PIN     GPIO_PIN_9
+#define I2C_AF          GPIO_AF4_I2C1
+#define I2C_SPEED_HZ    100000U     /* DS1307 не підтримує більше 100 кГц */
+#define I2C_TIMEOUT_MS  10U
+#define RTC_I2C_ADDR    0x68        /* 7-бітна адреса DS1307 */
+
 /* ADC LDR */
 
 #define LDR_PORT               GPIOA

@@ -26,6 +26,8 @@ typedef enum
 
     EVT_ENC_UPDATE,    /* таймер 20 мс: час прочитати енкодер (внутрішня) */
     EVT_ENC_DELTA,     /* РЕЗУЛЬТАТ: приріст, value = (int32_t) у відліках */
+    EVT_SERVO_ANGLE,   /* РЕЗУЛЬТАТ: кут серво, value = градуси */
+
 
 } event_type_t;
 

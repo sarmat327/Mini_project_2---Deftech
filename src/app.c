@@ -15,6 +15,7 @@
 #include "components/c_button.h"
 #include "components/c_ldr.h"
 #include "components/c_relay.h"
+#include "components/c_rtc.h"
 #include "components/logger.h"
 #include "config.h"
 
@@ -129,10 +130,13 @@ void App_Init(void)
     D_GPIO_Init();
     D_ADC_Init();
     D_UART_Init();
+    D_I2C_Init();
     D_Servo_Init();
     D_Encoder_Init();
 
+
     /* Компоненти (CL). Другий параметр це id для подій (event.source). */
+    C_RTC_Init();
     C_LDR_Init(&ldr, SRC_LDR, LDR_ADC_CHANNEL);
     C_LED_Init(&green_led,  SRC_LED_GREEN,  GREEN_LED_PORT,  GREEN_LED_PIN);
     C_LED_Init(&yellow_led, SRC_LED_YELLOW, YELLOW_LED_PORT, YELLOW_LED_PIN);
@@ -140,6 +144,7 @@ void App_Init(void)
     C_Button_Init(&btn_combat, SRC_BUTTON_COMBAT, BUTTON2_PORT, BUTTON2_PIN);
     C_Servo_Init(&servo);
     C_Encoder_Init(&encoder, SRC_ENCODER);
+    
 
     /* Реле вмикається високим рівнем (перевірено на залізі) */
     C_Relay_Init(&relay, SRC_RELAY, RELAY_PORT, RELAY_PIN, GPIO_PIN_SET);
@@ -194,7 +199,14 @@ void App_OnEvent(const event_t *e)
     {
         if (app_state_combat == STATE_NONE)
         {
+            int32_t before = C_Servo_GetAngle(&servo);
             C_Servo_Move(&servo, (int32_t)e->value);
+            int32_t after = C_Servo_GetAngle(&servo);
+
+            if (after != before)
+            {
+                event_post(EVT_SERVO_ANGLE, SRC_APP, (uint32_t)after);
+            }
         }
         /* TARGET_FIX / TARGET_DESTROY: регулювання заблоковане до пуску */
     }

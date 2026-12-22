@@ -1,5 +1,6 @@
 #include "config.h"
 #include "components/logger.h"
+#include "components/c_rtc.h"
 #include <stdio.h>
 
 
@@ -54,6 +55,7 @@ static const char* Logger_GetEventName(event_type_t type)
 
         case EVT_ENC_UPDATE:        return "ENC_UPDATE";
         case EVT_ENC_DELTA:         return "ENC_DELTA";
+        case EVT_SERVO_ANGLE:       return "SERVO_ANGLE";
 
         default:                    return "UNKNOWN";
     }
@@ -75,13 +77,27 @@ void C_Logger_OnEvent(const event_t *e)
     const char *source = Logger_GetSourceName(e->source);
     const char *event  = Logger_GetEventName(e->type);
 
+    /* Час з RTC: DD:MM:YYYY HH:MM:SS. Якщо RTC не відповів, прочерки. */
+    char when[24];
+    C_RTC_Time_t now;
+    if (C_RTC_Get(&now))
+    {
+        snprintf(when, sizeof(when), "%02u:%02u:%04u %02u:%02u:%02u",
+                 (unsigned)now.day, (unsigned)now.month, (unsigned)now.year,
+                 (unsigned)now.hour, (unsigned)now.min, (unsigned)now.sec);
+    }
+    else
+    {
+        snprintf(when, sizeof(when), "--:--:---- --:--:--");
+    }
+
     int len;
 
     if (e->type == EVT_ENC_DELTA)
     {
         len = snprintf(log_buf, sizeof(log_buf),
-                       "[%lu ms] %s => %s | value=%ld\r\n",
-                       (unsigned long)e->ts,
+                       "[%s] %s => %s | value=%ld\r\n",
+                       when,
                        source,
                        event,
                        (long)(int32_t)e->value);
@@ -89,8 +105,8 @@ void C_Logger_OnEvent(const event_t *e)
     else
     {
         len = snprintf(log_buf, sizeof(log_buf),
-                       "[%lu ms] %s => %s | value=%lu\r\n",
-                       (unsigned long)e->ts,
+                       "[%s] %s => %s | value=%lu\r\n",
+                       when,
                        source,
                        event,
                        (unsigned long)e->value);

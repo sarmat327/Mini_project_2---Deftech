@@ -15,6 +15,7 @@
 #include "components/c_button.h"
 #include "components/c_ldr.h"
 #include "components/c_relay.h"
+#include "components/logger.h"
 #include "config.h"
 
 /* ---------- ПАРАМЕТРИ БІЗНЕС-ЛОГІКИ ---------- */
@@ -127,6 +128,7 @@ void App_Init(void)
     TIM2_Init();
     D_GPIO_Init();
     D_ADC_Init();
+    D_UART_Init();
     D_Servo_Init();
     D_Encoder_Init();
 
@@ -153,6 +155,7 @@ void App_Init(void)
 void App_OnEvent(const event_t *e)
 {
     
+    C_Logger_OnEvent(e);
 
     /* 1. Компоненти опрацьовують свої події (кожен сам відсіює чужі) */
     C_Button_OnEvent(&btn_flare,  e);

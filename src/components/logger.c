@@ -59,9 +59,17 @@ static const char* Logger_GetEventName(event_type_t type)
     }
 }
 
+static bool Logger_IsPeriodic(event_type_t type)
+{
+    return (type == EVT_LDR_UPDATE) ||
+           (type == EVT_POT_UPDATE) ||
+           (type == EVT_ENC_UPDATE);
+}
+
 void C_Logger_OnEvent(const event_t *e)
 {
     if (e == NULL) return;
+    if (!LOG_SHOW_PERIODIC && Logger_IsPeriodic(e->type)) return;
     if (D_UART_IsBusy()) return;
 
     const char *source = Logger_GetSourceName(e->source);

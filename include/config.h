@@ -31,6 +31,7 @@
 #define LOG_UART_TX_PIN       GPIO_PIN_9
 #define LOG_UART_IRQ_PRIORITY 3U
 #define LOG_BUF_SIZE          256U
+#define LOG_SHOW_PERIODIC   0   /* 1 = показувати (для дебагу) */
 
 /* ADC LDR */
 

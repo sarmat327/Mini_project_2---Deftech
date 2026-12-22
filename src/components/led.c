@@ -26,6 +26,7 @@ void C_LED_On(C_LED_t *led)
 
     D_GPIO_Write(led->port, led->pin, GPIO_PIN_SET);
     led->state = LED_ON;                                // LED_ON = GPIO_PIN_SET
+    event_post(EVT_LED_ON, led->id, 0);
 }
 
 void C_LED_Off(C_LED_t *led)
@@ -37,6 +38,7 @@ void C_LED_Off(C_LED_t *led)
 
     D_GPIO_Write(led->port, led->pin, GPIO_PIN_RESET);
     led->state = LED_OFF;                                // LED_OFF = GPIO_PIN_RESET
+    event_post(EVT_LED_OFF, led->id, 0);
 }
 
 void C_LED_Toggle(C_LED_t *led)

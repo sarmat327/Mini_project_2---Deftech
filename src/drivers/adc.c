@@ -125,3 +125,9 @@ uint16_t D_ADC_GetVddaMv(void)
     }
     return (uint16_t)((uint32_t)ADC_VREF_NOMINAL_MV * VREFINT_CAL / vref);
 }
+
+uint16_t D_ADC_read_compensated(uint32_t channel)
+{
+    uint32_t v = (uint32_t)D_ADC_Read(channel) * D_ADC_GetVddaMv() / ADC_VREF_NOMINAL_MV;
+    return (v > 4095U) ? 4095U : (uint16_t)v;
+}

@@ -13,7 +13,7 @@ void C_POT_Init(C_POT_t *pot, event_source_t id, uint32_t channel)
     pot->channel        = channel;
 
     /* Стартове значення фільтра, щоб він не розгонявся з нуля */
-    pot->raw_value      = D_ADC_Read(channel);
+    pot->raw_value      = D_ADC_read_compensated(channel);
     pot->filtered_value = (float)pot->raw_value;
     pot->initialized    = true;
     pot->percent        = 0;
@@ -40,7 +40,7 @@ void C_POT_OnEvent(C_POT_t *pot, const event_t *e)
     }
 
     /* 1. Вимірювання і EMA-фільтр: рівно раз на  POT_SAMPLE_PERIOD_MS мс */
-    pot->raw_value = D_ADC_Read(pot->channel);
+    pot->raw_value = D_ADC_read_compensated(pot->channel);
     pot->filtered_value += POT_FILTER_ALPHA *
                            ((float)pot->raw_value - pot->filtered_value);
 

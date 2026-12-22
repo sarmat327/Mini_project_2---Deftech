@@ -3,6 +3,7 @@
 #include "config.h"
 #include "drivers/d_gpio.h"
 #include "queue.h"
+#include "components/logger.h"
 #include "drivers/d_uart.h"
 
 
@@ -23,6 +24,8 @@ int main(void)
         }
     
 
+        /* 2. Обробляємо чергу Logger */
+        C_Logger_Process();
         
         /* 3. Сон до наступного переривання.
               Перевірку черги і WFI робимо при вимкнених перериваннях,

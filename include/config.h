@@ -60,9 +60,9 @@
 #define POT_ADC_CHANNEL        ADC_CHANNEL_3 
 #define POT_ADC_MAX            4095U
 #define POT_SAMPLE_PERIOD_MS   50U    /* як часто міряємо */
-#define POT_FILTER_ALPHA       0.4f    /* коефіцієнт EMA-фільтра */
+#define POT_FILTER_ALPHA       0.2f    /* коефіцієнт EMA-фільтра */
 #define POT_DEADZONE_RAW       40U    /* краї шкали АЦП (0..4095), де значення вважаємо 0 % або 100 % */
-#define POT_CHANGE_MIN_PCT     1U     /* мінімальна зміна у %, при якій постимо EVT_POT_CHANGED */
+#define POT_CHANGE_MIN_PCT     4U     /* мінімальна зміна у %, при якій постимо EVT_POT_CHANGED */
 #define POT_SPAN               (POT_ADC_MAX - 2 * POT_DEADZONE_RAW)
 
 /*  MOTOR (TIM3 CH1, PWM через 2N2222A)  */
@@ -71,7 +71,7 @@
 #define MOTOR_AF                GPIO_AF2_TIM3       
 
 #define MOTOR_TIMER_CLK_HZ      16000000U           /* тактування TIM3 (прескалер 0) */
-#define MOTOR_PWM_FREQ_HZ       20000U              /* вище чутного діапазону */
+#define MOTOR_PWM_FREQ_HZ       18000U              /* вище чутного діапазону */
 #define MOTOR_PWM_STEPS         (MOTOR_TIMER_CLK_HZ / MOTOR_PWM_FREQ_HZ)   /* 800 кроків */
 
 /* Мертва зона знизу: нижче цього % мотор не спрацьовує. Підбирається дослідно. */

@@ -96,11 +96,19 @@ bool C_RTC_Init(void)
     uint8_t sec;
     if (!D_I2C_MemRead(RTC_I2C_ADDR, REG_SEC, &sec, 1U)) return false;
 
-    if (sec & CH_BIT)                       /* зупинений: час недостовірний */
-    {
-        C_RTC_Time_t t;
-        if (!build_time(&t)) return false;
-        return C_RTC_Set(&t);
-    }
-    return true;
+    C_RTC_Time_t t;
+
+    if (!build_time(&t))
+        return false;
+
+    return C_RTC_Set(&t);
+
+    // if (sec & CH_BIT)                       /* зупинений: час недостовірний */
+    // {
+    //     C_RTC_Time_t t;
+    //     if (!build_time(&t)) return false;
+    //     return C_RTC_Set(&t);
+    // }
+    // return true;
+    
 }

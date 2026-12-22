@@ -1,27 +1,29 @@
 #include "config.h"
 #include "components/logger.h"
 #include "components/c_rtc.h"
+#include "drivers/d_uart.h"
 #include <stdio.h>
 
+#define LOGGER_BUFFER_SIZE      128U    /* розмір одного готового повідомлення */
+#define LOGGER_EVENT_BUF_SIZE   32U     /* кількість слотів, степінь двійки */
+#define LOGGER_EVENT_BUF_MASK   (LOGGER_EVENT_BUF_SIZE - 1U)
 
-#define LOGGER_BUFFER_SIZE  128U
-
-static char log_buf[LOGGER_BUFFER_SIZE];
+//_Static_assert((LOGGER_EVENT_BUF_SIZE & (LOGGER_EVENT_BUF_SIZE - 1U)) == 0U,
+//               "LOGGER_EVENT_BUF_SIZE must be a power of two");
 
 typedef struct
 {
-    char buf[LOGGER_BUFFER_SIZE];
+    char     buf[LOGGER_BUFFER_SIZE];
     uint16_t buf_len;
-    
 } logger_event_t;
 
-#define LOGGER_EVENT_BUF_SIZE 32U
-
+/* Пише (OnEvent) і читає (Process) лише main-контекст: volatile і блокування
+   переривань не потрібні. head і tail вільнобіжні (не обнуляються), тому
+   кількість повідомлень у черзі = head - tail. */
 static logger_event_t event_log_buf[LOGGER_EVENT_BUF_SIZE];
-static  uint32_t head = 0;
-static  uint32_t tail = 0;
-static  uint32_t dropped = 0;
-
+static uint32_t head    = 0;
+static uint32_t tail    = 0;
+static uint32_t dropped = 0;    /* скільки повідомлень не влізло в чергу */
 
 /* Перетворення джерела події у текст */
 static const char* Logger_GetSourceName(event_source_t source)
@@ -42,6 +44,7 @@ static const char* Logger_GetSourceName(event_source_t source)
     }
 }
 
+
 /* Перетворення типу події у текст */
 static const char* Logger_GetEventName(event_type_t type)
 {
@@ -49,6 +52,8 @@ static const char* Logger_GetEventName(event_type_t type)
     {
         case EVT_RELAY_PHASE:       return "RELAY_PHASE";
         case EVT_LED_BLINK:         return "LED_BLINK";
+        case EVT_LED_ON:            return "LED ON";
+        case EVT_LED_OFF:           return "LED OFF";
 
         case EVT_BTN_EDGE:          return "BTN_EDGE";
         case EVT_BTN_DEBOUNCE:      return "BTN_DEBOUNCE";
@@ -81,11 +86,23 @@ static bool Logger_IsPeriodic(event_type_t type)
            (type == EVT_ENC_UPDATE);
 }
 
+/* Викликається з App_OnEvent: лише кладе подію в чергу, нічого не друкує.
+   Час RTC зчитується тут, тож він відповідає моменту події, навіть якщо
+   рядок піде в UART із запізненням. */
+/* Викликається з App_OnEvent: форматує повідомлення прямо в слот черги.
+   Нічого не відправляє. Час RTC береться тут, тож він відповідає моменту
+   події, навіть якщо рядок піде в UART із запізненням. */
 void C_Logger_OnEvent(const event_t *e)
 {
     if (e == NULL) return;
     if (!LOG_SHOW_PERIODIC && Logger_IsPeriodic(e->type)) return;
-    if (D_UART_IsBusy()) return;
+
+    /* Черга повна: рахуємо втрату, I2C для RTC не чіпаємо */
+    if ((head - tail) >= LOGGER_EVENT_BUF_SIZE)
+    {
+        dropped++;
+        return;
+    }
 
     const char *source = Logger_GetSourceName(e->source);
     const char *event  = Logger_GetEventName(e->type);
@@ -93,6 +110,7 @@ void C_Logger_OnEvent(const event_t *e)
     /* Час з RTC: DD:MM:YYYY HH:MM:SS. Якщо RTC не відповів, прочерки. */
     char when[24];
     C_RTC_Time_t now;
+
     if (C_RTC_Get(&now))
     {
         snprintf(when, sizeof(when), "%02u:%02u:%04u %02u:%02u:%02u",
@@ -104,39 +122,58 @@ void C_Logger_OnEvent(const event_t *e)
         snprintf(when, sizeof(when), "--:--:---- --:--:--");
     }
 
-    
+    logger_event_t *slot = &event_log_buf[head & LOGGER_EVENT_BUF_MASK];
+    int len;
 
     if (e->type == EVT_ENC_DELTA)
     {
-        event_log_buf[head].buf_len = snprintf(event_log_buf[head].buf, sizeof(event_log_buf[head].buf),
+        len = snprintf(slot->buf, sizeof(slot->buf),
                        "[%s] %s => %s | value=%ld\r\n",
-                       when,
-                       source,
-                       event,
-                       (long)(int32_t)e->value);
+                       when, source, event, (long)(int32_t)e->value);
     }
     else
     {
-        event_log_buf[head].buf_len = snprintf(event_log_buf[head].buf, sizeof(event_log_buf[head].buf),
+        len = snprintf(slot->buf, sizeof(slot->buf),
                        "[%s] %s => %s | value=%lu\r\n",
-                       when,
-                       source,
-                       event,
-                       (unsigned long)e->value);
+                       when, source, event, (unsigned long)e->value);
     }
 
-    if (event_log_buf[head].buf_len <= 0 || 
-        (size_t)event_log_buf[head].buf_len >= sizeof(event_log_buf[head].buf))
+    /* Поганий або обрізаний рядок: слот не публікуємо, head не рухаємо */
+    if (len <= 0 || (size_t)len >= sizeof(slot->buf))
+    {
+        dropped++;
         return;
-     
+    }
 
-    Logger_Send();
-    
+    slot->buf_len = (uint16_t)len;
+    head++;                         /* публікуємо слот */
 }
 
-void Logger_Send()
+/* Викликається з main-циклу на кожному проході: якщо UART вільний,
+   відправляє наступне повідомлення з черги. */
+void C_Logger_Process(void)
 {
+    if (D_UART_IsBusy()) return;
 
-    D_UART_Send(event_log_buf[tail].buf, (uint16_t)event_log_buf[tail].buf_len);
-    tail++;
+    
+    if (dropped != 0U)
+    {
+        char msg[32];
+        int  n = snprintf(msg, sizeof(msg), "[LOG] dropped %lu\r\n", (unsigned long)dropped);
+        if (n > 0 && D_UART_Send(msg, (uint16_t)n) == 0)    /* драйвер копіює msg у свій буфер */
+        {
+            dropped = 0U;
+        }
+        return;
+    }
+
+    if (head == tail) return;       /* черга порожня */
+    
+    const logger_event_t *slot = &event_log_buf[tail & LOGGER_EVENT_BUF_MASK];
+
+    /* tail рухаємо лише коли драйвер справді прийняв дані */
+    if (D_UART_Send(slot->buf, slot->buf_len) == 0)
+    {
+        tail++;
+    }
 }

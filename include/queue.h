@@ -7,6 +7,8 @@ typedef enum
     EVT_NONE = 0,
     EVT_RELAY_PHASE, //спливла фаза реле
     EVT_LED_BLINK,   //час перемкнути LED (source = id світлодіода)
+    EVT_LED_ON,
+    EVT_LED_OFF,
 
     EVT_BTN_EDGE,        /* фронт на піні (від EXTI), value = рівень */
     EVT_BTN_DEBOUNCE,    /* спливли 50 мс */
